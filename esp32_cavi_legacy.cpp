@@ -32,11 +32,14 @@ SOFTWARE.
 const char * wifi_ssid = "ssid";
 const char * wifi_pass = "password";
 
-const char * mqtt_server = "192.168.100.100";
-const char * mqtt_user = "user";
+const char * MQTT_HOST = "192.168.100.100";
+const char * MQTT_USERNAME = "user";
 const char * mqtt_pass = "password";
 const char * mqtt_topic = "sensors/cavius";    // Topic to publish, will be appended with /{netid} and be a json message
+const char * mqtt_cmd_topic = "sensors/cavius/cmd"; // Subscribe to this topic for bridge commands
+const char * mqtt_status_topic = "sensors/cavius/status"; // Optional status updates
 
+const bool mqtt_use_insecure = true;  // true = TLS without CA validation
 const uint32_t cavi_timeout = 2000;    // Timeout, if similar message is received after this timeout it is treated as a new message.
 const uint32_t cavi_mincount = 10;     // Minimum number of received messages before MQTT topic is published
 
@@ -53,7 +56,6 @@ struct cavi_message {
 SPIClass * my_spi = NULL;
 WiFiClientSecure espClient;
 PubSubClient mqttclient(espClient);
-struct cavi_message last_msg;
 
 static const char *root_ca PROGMEM = R"EOF(
 -----BEGIN CERTIFICATE-----
@@ -79,15 +81,32 @@ hkiG9w0BAQsFAAOCAgEAVR9YqbyyqFDQDLHYGmkgJykIrGF1XIpu+ILlaS/V9lZL
 ubhzEFnTIZd+50xx+7LSYK05qAvqFyFWhfFQDlnrzuBZ6brJFe+GnY+EgPbk6ZGQ
 3BebYhtF8GaV0nxvwuo77x/Py9auJ/GpsMiu/X1+mvoiBOv/2X/qkSsisRcOj/KK
 NFtY2PwByVS5uCbMiogziUwthDyC3+6WVwW6LLv3xLfHTjuCvjHIInNzktHCgKQ5
-ORAzI4JMPJ+GslWYHb4phowim57iaztXOoJwTdwJx4nLCgdNbOhdjsnvzqvHu7Ur
+ORAzI4JMPJ+GslWYHb4phowim57iaztXOoJwTdwJx4nLCgdNbOhdjsnvzvHu7Ur
 TkXWStAmzOVyyghqpZXjFaH3pO3JLF+l+/+sKAIuvtd7u+Nxe5AW0wdeRlN8NwdC
 jNPElpzVmbUq4JUagEiuTDkHzsxHpFKVK7q4+63SM1N95R1NbdWhscdCb+ZAJzVc
 oyi3B43njTOQ5yOf+1CceWxG1bQVs5ZufpsMljq4Ui0/1lvh+wjChP4kqKOJ2qxq
 4RgqsahDYVvTH9w7jXbyLeiNdd8XM2w9U/t7y0Ff/9yi0GE44Za4rF2LN9d11TPA
 mRGunUHBcnWEvgJBQl9nJEiU0Zsnvgc/ubhPgXRR4Xq37Z0j4r7g1SgEEzwxA57d
-emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnX5iItreGCc=
+emyPxgcYxn/eR44/KJ4EBs+lVDR3veyJm+kXQ99b21/+jh5Xos1AnXoATU7m2Ys6
+xt0nUW7/vGT1M0NPAgMBAAGjQjBAMA4GA1UdDwEB/wQEAwIBBjAPBgNVHRMBAf8E
+BQTADAQH/MB0GA1UdDgQWBBR5tFnme7bl5AFzgAiIyBpY9umbbjANBgkqhkiG9w0B
+AQsFAAOCAgEAVR9YqbyyqFDQDLHYGmkgJykIrGF1XIpu+ILlaS/V9lZLubhzEFnT
+IZd+50xx+7LSYK05qAvqFyFWhfFQDlnrzuBZ6brJFe+GnY+EgPbk6ZGQ3BebYhtF
+8GaV0nxvwuo77x/Py9auJ/GpsMiu/X1+mvoiBOv/2X/qkSsisRcOj/KKNFtY2PwB
+yVS5uCbMiogziUwthDyC3+6WVwW6LLv3xLfHTjuCvjHIInNzktHCgKQ5ORAzI4JM
+PJ+GslWYHb4phowim57iaztXOoJwTdwJx4nLCgdNbOhdjsnvzvHu7UrTkXWStAmz
+OVyyghqpZXjFaH3pO3JLF+l+/+sKAIuvtd7u+Nxe5AW0wdeRlN8NwdCjNPElpzVmb
+Uq4JUagEiuTDkHzsxHpFKVK7q4+63SM1N95R1NbdWhscdCb+ZAJzVcoyi3B43njT
+Ow==
 -----END CERTIFICATE-----
 )EOF";
+
+struct cavi_message last_msg;
+char jsonStr[128];
+char topicStr[128];
+int inChar;
+char serialArray[64];
+int serialArrayIndex = 0;
 
 const uint8_t mxCRC8_table[256] = {
   0, 94, 188, 226, 97, 63, 221, 131, 194, 156, 126, 32, 163, 253, 31, 65,
@@ -232,7 +251,7 @@ int cavi_try_rxmsg(uint32_t *netid, uint32_t *devid, uint8_t *msg) {
     *msg = msgData[4];
     *devid = msgData[7] << 24 | msgData[8] << 16 | msgData[9] << 8 | msgData[10];
 
-    if((msgData[4] ^ msgData[5] & 0xFF) != 0xFF) {
+    if (((msgData[4] ^ msgData[5]) & 0xFF) != 0xFF) {
       return -1;    // msg check failed
     }
     if(msgData[6] != calc_crc8(msgData, 6)) {
@@ -267,22 +286,76 @@ const char * cavi_msgtostr(uint8_t msg) {
     default:
       return "unknown";
   }
+}
 
+void publishStatus(const char *status) {
+  if (mqttclient.connected()) {
+    snprintf(jsonStr, sizeof(jsonStr), "{\"status\":\"%s\"}", status);
+    mqttclient.publish(mqtt_status_topic, jsonStr);
+  }
+}
+
+void sendCaviCommand(const char *cmd) {
+  cavi_disable_rx();
+
+  if (strcmp(cmd, "testmine") == 0) {
+    Serial.println("Sending test alarm to 212982 group");
+    if (cavi_sendmsg(212982, 8989, 0x40) == 0) {
+      Serial.println("Sent");
+    } else {
+      Serial.println("Send failed!");
+    }
+  } else if (strcmp(cmd, "test") == 0) {
+    Serial.println("Sending test alarm");
+    if (cavi_sendmsg(123456, 8989, 0x40) == 0) {
+      Serial.println("Sent");
+    } else {
+      Serial.println("Send failed!");
+    }
+  } else if (strcmp(cmd, "mute") == 0) {
+    Serial.println("Sending mute");
+    if (cavi_sendmsg(123456, 8989, 0x04) == 0) {
+      Serial.println("Sent");
+    } else {
+      Serial.println("Send failed!");
+    }
+  } else {
+    Serial.print("Unknown command: ");
+    Serial.println(cmd);
+  }
+
+  cavi_enable_rx();
+}
+
+void mqtt_callback(char* topic, byte* payload, unsigned int length) {
+  if (length >= sizeof(jsonStr)) {
+    Serial.println("MQTT command too long");
+    return;
+  }
+
+  char cmd[64];
+  memcpy(cmd, payload, length);
+  cmd[length] = '\0';
+
+  Serial.print("MQTT command received: ");
+  Serial.println(cmd);
+  sendCaviCommand(cmd);
 }
 
 void setup() {
-  uint16_t irq_flags;
-  
   Serial.begin(115200);
   my_spi = new SPIClass(HSPI);
   my_spi->begin();
   pinMode(RFM69_SS, OUTPUT);
   digitalWrite(RFM69_SS, 1);  // Default SS line high
 
-  espClient.setCACert(root_ca);
-  espClient.setInsecure();
-  mqttclient.setServer(mqtt_server, 8883);
-  //mqttclient.setCallback(mqtt_callback);
+  if (mqtt_use_insecure) {
+    espClient.setInsecure();
+  } else {
+    espClient.setCACert(root_ca);
+  }
+  mqttclient.setServer(MQTT_HOST, 8883);
+  mqttclient.setCallback(mqtt_callback);
 
   // Connect to wifi
   WiFi.begin(wifi_ssid, wifi_pass);
@@ -334,15 +407,6 @@ void setup() {
   cavi_enable_rx();
 }
 
-
-char jsonStr[128];
-char topicStr[128];
-uint32_t loopcount = 0;
-int inChar;
-char serialArray[64];
-char serialOutArray[64];
-int serialArrayIndex = 0;
-
 void loop() {
   int cavi_rx_rtn;
   struct cavi_message curr_msg;
@@ -350,72 +414,57 @@ void loop() {
 
   if(!mqttclient.connected()) {
     Serial.println("Attempting MQTT connection...");
-    if(mqttclient.connect("esp_cavi", mqtt_user, mqtt_pass)) {
+    if(mqttclient.connect("esp_cavi", MQTT_USERNAME, mqtt_pass)) {
       Serial.println("MQTT connected");
+      mqttclient.subscribe(mqtt_cmd_topic);
+      publishStatus("connected");
     } else {
       Serial.println("MQTT connection failed");
     }
   }
 
-  if(mqttclient.loop()) {   // Process cavius messages if loop successful
-    cavi_rx_rtn = cavi_try_rxmsg(&curr_msg.net, &curr_msg.dev, &curr_msg.msg);
-    if(cavi_rx_rtn > 0) {
-      curr_msg.rx_millis = millis();
-      if(    curr_msg.net == last_msg.net 
-          && curr_msg.dev == last_msg.dev 
-          && curr_msg.msg == last_msg.msg
-          && (last_msg.rx_millis - curr_msg.rx_millis) > cavi_timeout) {    // Message is considered to be same as last if all conditions true. This is needed as cavius sends message repeatedly
-        last_msg.rx_millis = curr_msg.rx_millis;
-        last_msg.dup_count++;
-        if(last_msg.dup_count == cavi_mincount) {   // Same message has been repeatedly sent cavi_mincount times. Only send it once.
-          snprintf(jsonStr, sizeof(jsonStr) - 1, "{\"device\":%u,\"message\":\"%s\"}", last_msg.dev, cavi_msgtostr(last_msg.msg));
-          snprintf(topicStr, sizeof(topicStr) - 1, "%s/%u", mqtt_topic, last_msg.net);
-          mqttclient.publish(topicStr, jsonStr);   // TODO construct JSON string and publish it
+  mqttclient.loop();
+
+  cavi_rx_rtn = cavi_try_rxmsg(&curr_msg.net, &curr_msg.dev, &curr_msg.msg);
+  if(cavi_rx_rtn > 0) {
+    curr_msg.rx_millis = millis();
+    bool same_message = curr_msg.net == last_msg.net && curr_msg.dev == last_msg.dev && curr_msg.msg == last_msg.msg;
+    bool within_timeout = last_msg.rx_millis != 0 && (curr_msg.rx_millis - last_msg.rx_millis) <= cavi_timeout;
+
+    if (same_message && within_timeout) {
+      last_msg.rx_millis = curr_msg.rx_millis;
+      last_msg.dup_count++;
+      if (last_msg.dup_count == cavi_mincount) {
+        snprintf(jsonStr, sizeof(jsonStr), "{\"device\":%u,\"message\":\"%s\"}", last_msg.dev, cavi_msgtostr(last_msg.msg));
+        snprintf(topicStr, sizeof(topicStr), "%s/%u", mqtt_topic, last_msg.net);
+        if (mqttclient.connected()) {
+          mqttclient.publish(topicStr, jsonStr);
         }
-      } else {  // New message
-        memcpy(&last_msg, &curr_msg, sizeof(struct cavi_message));
-        last_msg.dup_count = 1;
       }
-    }    
+    } else {
+      memcpy(&last_msg, &curr_msg, sizeof(struct cavi_message));
+      last_msg.dup_count = 1;
+    }
   }
   
   if (Serial.available() > 0) {
     inChar = Serial.read();
-    if(inChar == '\n') {
-      Serial.println(" ");
-      cavi_disable_rx();
-      if(strcmp("testmine",serialArray) == 0) {
-        Serial.println("Sending test alarm to 212982 group");
-        if(cavi_sendmsg(212982, 8989, 0x40) == 0) {
-          Serial.println("Sent");
-        } else {
-          Serial.println("Send failed!");
-        }
-      } else if(strcmp("test",serialArray) == 0) {
-        Serial.println("Sending test alarm");
-        if(cavi_sendmsg(123456, 8989, 0x40) == 0) {
-          Serial.println("Sent");
-        } else {
-          Serial.println("Send failed!");
-        }
-      } else if(strcmp("mute",serialArray) == 0) {
-        Serial.println("Sending mute");
-        if(cavi_sendmsg(123456, 8989, 0x04) == 0) {
-          Serial.println("Sent");
-        } else {
-          Serial.println("Send failed!");
-        }
+    if (inChar == '\n' || inChar == '\r') {
+      if (serialArrayIndex > 0) {
+        serialArray[serialArrayIndex] = '\0';
+        Serial.println();
+        sendCaviCommand(serialArray);
+        serialArrayIndex = 0;
       }
-
-      serialArrayIndex = 0;
-      cavi_enable_rx();
-    } else {
-      if((serialArrayIndex < sizeof(serialArray))) {
-        Serial.print(inChar);
-        serialArray[serialArrayIndex++] = inChar;
+    } else if (inChar == '\b' || inChar == 127) {
+      if (serialArrayIndex > 0) {
+        serialArrayIndex--;
+        Serial.print("\b \b");
       }
+    } else if (serialArrayIndex < (int)sizeof(serialArray) - 1) {
+      serialArray[serialArrayIndex++] = (char)inChar;
+      Serial.write((char)inChar);
     }
-    
   }
   delay(1);
 }

@@ -1,32 +1,27 @@
-# Prerequisites
-*.d
+# PlatformIO build artifacts
+.pio/
+libdeps/
 
-# Compiled Object files
-*.slo
-*.lo
-*.o
-*.obj
+# Local configuration files
+platformio.ini.user
+includes/secrets.h
 
-# Precompiled Headers
-*.gch
-*.pch
+# Editor directories and files
+.vscode/
+.idea/
 
-# Compiled Dynamic libraries
-*.so
-*.dylib
-*.dll
+# Build output
+*.elf
+*.bin
+*.hex
+*.map
+*.log
 
-# Fortran module files
-*.mod
-*.smod
+# OS generated files
+.DS_Store
+Thumbs.db
 
-# Compiled Static libraries
-*.lai
-*.la
-*.a
-*.lib
-
-# Executables
-*.exe
-*.out
-*.app
+# Temporary files
+*~
+*.swp
+*.tmp
