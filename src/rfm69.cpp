@@ -94,8 +94,8 @@ bool rfm69_setup() {
   rfm69_write_register(0x05, 0x00); // RegFdevMsb
   rfm69_write_register(0x06, 0x52); // RegFdevLsb - 5kHz (register val = 5kHz / fstep(61Hz))
   rfm69_write_register(0x07, 0xE7); // RegFrfMsb E7
-  rfm69_write_register(0x08, 0x97); // RegFrfMid 97
-  rfm69_write_register(0x09, 0x5C); // RegFrfLsb 5C - 926.36499MHz, E7975C
+  rfm69_write_register(0x08, 0x96); // RegFrfMid 96
+  rfm69_write_register(0x09, 0xE9); // RegFrfLsb E9 - calibrated for 926.362MHz TX, E796E9
   rfm69_write_register(0x11, 0x82); // RegPaLevel - Pa0On, -16dBm
   rfm69_write_register(0x12, 0x09); // RegPaRamp - 40us, default
   rfm69_write_register(0x13, 0x1A); // RegOcp - Enabled, 95mA, default

@@ -81,13 +81,13 @@ Home Assistant will auto-create sensors for each detected Cavius device.
 
 ## Frequency Configuration
 
-The RFM69 is currently configured for AU/NZ frequency (926.365MHz). To change frequency, edit the register values in `src/rfm69.cpp` in the `rfm69_setup()` function.
+The RFM69 is currently configured for AU/NZ frequency (calibrated for 926.362MHz TX). To change frequency, edit the register values in `src/rfm69.cpp` in the `rfm69_setup()` function.
 
-Current (926.365 MHz):
+Current (926.357971 MHz programmed; approximately 926.362 MHz measured TX):
 ```cpp
 rfm69_write_register(0x07, 0xE7); // RegFrfMsb
-rfm69_write_register(0x08, 0x97); // RegFrfMid
-rfm69_write_register(0x09, 0x5C); // RegFrfLsb
+rfm69_write_register(0x08, 0x96); // RegFrfMid
+rfm69_write_register(0x09, 0xE9); // RegFrfLsb
 ```
 
 For EU (869.670 MHz), use:
