@@ -16,7 +16,7 @@ struct cavi_message {
 };
 
 struct cavi_message last_msg;
-char jsonStr[128];
+char jsonStr[1024];
 char topicStr[128];
 int inChar;
 char serialArray[64];
@@ -39,59 +39,70 @@ static void publishAllHADiscoveries() {
 
     if (device->is_controller) {
       // Publish controller as command buttons
-      char cmd_topic[128];
-      snprintf(cmd_topic, sizeof(cmd_topic),
+      char test_topic[512];
+      // 1. TEST BUTTON
+      snprintf(test_topic, sizeof(test_topic),
                "%s/button/cavius_test/config", HA_DISCOVERY_PREFIX);
 
       snprintf(jsonStr, sizeof(jsonStr),
-               "{\"name\":\"Cavius Test Alarm\",\"command_topic\":\"%s\",\"payload_press\":\"test\","
+               "{\"name\":\"Test\",\"command_topic\":\"%s\",\"payload_press\":\"test\","
                "\"unique_id\":\"cavius_test_cmd\",\"device\":{\""
-               "identifiers\":[\"cavius_controller\"],\"name\":\"Cavius Controller\",\"model\":\"Cavius Controller\"}}",
+               "identifiers\":[\"cavius_controller\"],\"name\":\"Cavius Virtual Alarm\",\"model\":\"ESP32 RFM69\"}}",
                MQTT_CMD_TOPIC);
-      mqttclient.publish(cmd_topic, jsonStr);
+      mqttclient.publish(test_topic, jsonStr, true);
 
-      char mute_topic[128];
+      // 2. ALARM BUTTON
+      char alarm_topic[512];
+      snprintf(alarm_topic, sizeof(alarm_topic),
+               "%s/button/cavius_alarm/config", HA_DISCOVERY_PREFIX); 
+
+      snprintf(jsonStr, sizeof(jsonStr),
+               "{\"name\":\"Alarm\",\"command_topic\":\"%s\",\"payload_press\":\"alarm\","
+               "\"unique_id\":\"cavius_trigger_alarm_cmd\",\"device\":{\""
+               "identifiers\":[\"cavius_controller\"],\"name\":\"Cavius Virtual Alarm\",\"model\":\"ESP32 RFM69\"}}",
+               MQTT_CMD_TOPIC);
+      mqttclient.publish(alarm_topic, jsonStr, true);
+
+      // 3. MUTE BUTTON
+      char mute_topic[512];
       snprintf(mute_topic, sizeof(mute_topic),
                "%s/button/cavius_mute/config", HA_DISCOVERY_PREFIX);
 
       snprintf(jsonStr, sizeof(jsonStr),
-               "{\"name\":\"Cavius Mute\",\"command_topic\":\"%s\",\"payload_press\":\"mute\","
-               "\"unique_id\":\"cavius_mute_cmd\",\"device\":{\""
-               "identifiers\":[\"cavius_controller\"],\"name\":\"Cavius Controller\",\"model\":\"Cavius Controller\"}}",
+               "{\"name\":\"Mute\",\"command_topic\":\"%s\",\"payload_press\":\"mute\","
+               "\"unique_id\":\"cavius_mute_alarm_cmd\",\"device\":{\""
+               "identifiers\":[\"cavius_controller\"],\"name\":\"Cavius Virtual Alarm\",\"manufacturer\":\"DIY\",\"model\":\"ESP32 RFM69\"}}",
                MQTT_CMD_TOPIC);
-      mqttclient.publish(mute_topic, jsonStr);
+      mqttclient.publish(mute_topic, jsonStr, true);
 
-      Serial.println("Published HA Discovery for controller");
+      Serial.println("Published HA Discovery for Controller");
     } else {
-      // Publish smoke alarms
-      char discovery_topic[128];
-      snprintf(discovery_topic, sizeof(discovery_topic),
-               "%s/sensor/cavius_%lu/config", HA_DISCOVERY_PREFIX, (unsigned long)device->id);
-
-      char binary_discovery_topic[128];
+      char binary_discovery_topic[256];
       snprintf(binary_discovery_topic, sizeof(binary_discovery_topic),
                "%s/binary_sensor/cavius_%lu/config", HA_DISCOVERY_PREFIX, (unsigned long)device->id);
 
-      char state_topic[128];
-      snprintf(state_topic, sizeof(state_topic), "%s/+", MQTT_TOPIC);
+      char state_topic[256];
+      snprintf(state_topic, sizeof(state_topic), "%s/%lu", MQTT_TOPIC, (unsigned long)device->id);
 
+      // Publish the Discovery Config with name=null and has_entity_name=true
       snprintf(jsonStr, sizeof(jsonStr),
-               "{\"name\":\"%s\",\"state_topic\":\"%s\",\"value_template\":\"{{ value_json.message }}\","
-               "\"unique_id\":\"cavius_%lu\",\"device\":{\""
-               "identifiers\":[\"cavius_%lu\"],\"name\":\"%s\",\"model\":\"Cavius Smoke Alarm\"}}",
-               device->name, state_topic, (unsigned long)device->id, (unsigned long)device->id, device->name);
-
-      mqttclient.publish(discovery_topic, jsonStr);
-
-      snprintf(jsonStr, sizeof(jsonStr),
-               "{\"name\":\"%s Alarm\",\"state_topic\":\"%s\",\"value_template\":\"{{ 'ON' if value_json.message == 'alarm' else 'OFF' }}\","
+               "{\"name\":null,\"has_entity_name\":true,\"state_topic\":\"%s\",\"value_template\":\"{{ 'ON' if value_json.message == 'alarm' else 'OFF' }}\","
+               "\"json_attributes_topic\":\"%s\",\"json_attributes_template\":\"{\\\"status\\\":\\\"{{ value_json.message }}\\\"}\","
                "\"payload_on\":\"ON\",\"payload_off\":\"OFF\",\"device_class\":\"smoke\","
                "\"unique_id\":\"cavius_alarm_%lu\",\"device\":{\""
-               "identifiers\":[\"cavius_%lu\"],\"name\":\"%s\",\"model\":\"Cavius Smoke Alarm\"}}",
-               device->name, state_topic, (unsigned long)device->id, (unsigned long)device->id, device->name);
-      mqttclient.publish(binary_discovery_topic, jsonStr);
+               "identifiers\":[\"cavius_%lu\"],\"name\":\"%s\",\"manufacturer\":\"Cavius\",\"model\":\"Photoelectric/Optical smoke detection\"}}",
+               state_topic, state_topic, (unsigned long)device->id, (unsigned long)device->id, device->name);
+      
+      mqttclient.publish(binary_discovery_topic, jsonStr, true);
 
-      Serial.print("Published HA Discovery for ");
+      // Publish a default "clear" state so it doesn't show as "unknown"
+      char default_payload[128];
+      snprintf(default_payload, sizeof(default_payload), 
+               "{\"device\":%lu,\"message\":\"clear\"}", (unsigned long)device->id);
+               
+      mqttclient.publish(state_topic, default_payload, true); 
+      
+      Serial.print("Published HA Discovery and initial state for ");
       Serial.println(device->name);
     }
   }
@@ -116,6 +127,8 @@ void sendCaviCommand(const char *cmd) {
 
   if (strcmp(cmd, "test") == 0) {
     sendCaviGroupMessage("test alarm", CAVI_GROUP, 0x40);
+  } else if (strcmp(cmd, "alarm") == 0) {
+    sendCaviGroupMessage("alarm", CAVI_GROUP, 0x20);
   } else if (strcmp(cmd, "mute") == 0) {
     sendCaviGroupMessage("mute", CAVI_GROUP, 0x04);
   } else {
@@ -169,6 +182,7 @@ void setup() {
 
     mqttclient.setServer(MQTT_HOST, MQTT_PORT);
     mqttclient.setCallback(mqtt_callback);
+    mqttclient.setBufferSize(1024);
   }
 
   connectWiFi();
@@ -214,7 +228,7 @@ void loop() {
       Serial.println(last_msg.dup_count);
       if (last_msg.dup_count == CAVI_MINCOUNT) {
         snprintf(jsonStr, sizeof(jsonStr), "{\"device\":%lu,\"message\":\"%s\"}", (unsigned long)last_msg.dev, cavi_msgtostr(last_msg.msg));
-        snprintf(topicStr, sizeof(topicStr), "%s/%lu", MQTT_TOPIC, (unsigned long)last_msg.net);
+        snprintf(topicStr, sizeof(topicStr), "%s/%lu", MQTT_TOPIC, (unsigned long)last_msg.dev);
         if (mqttclient.connected()) {
           mqttclient.publish(topicStr, jsonStr);
         }

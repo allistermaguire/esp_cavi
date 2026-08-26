@@ -54,6 +54,7 @@ Copy `includes/secrets.h.example` to `includes/secrets.h` and fill in your WiFi 
 ### Serial Commands
 Connect to the ESP32 serial console at `115200` baud and enter commands:
 - `test` - Send test alarm to configured group
+- `alarm` - Send alarm command to configured group
 - `mute` - Send mute command to configured group
 
 The device prints debug output showing:
@@ -64,7 +65,7 @@ The device prints debug output showing:
 ### MQTT Topics
 
 **Subscribe to (incoming commands):**
-- `cavius/cmd` - Send `test` or `mute` commands
+- `cavius/cmd` - Send `test`, `alarm`, or `mute` commands
 
 **Publish to (outgoing data):**
 - `cavius/{netid}` - Received Cavius messages as JSON:

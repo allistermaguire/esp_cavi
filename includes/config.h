@@ -8,7 +8,7 @@
 #define MQTT_TOPIC             "cavius"
 #define MQTT_CMD_TOPIC         "cavius/cmd"
 #define MQTT_STATUS_TOPIC      "cavius/status"
-#define HA_DISCOVERY_ENABLED   false
+#define HA_DISCOVERY_ENABLED   true
 #define HA_DISCOVERY_PREFIX    "homeassistant"
 
 #define MQTT_USE_INSECURE      true
