@@ -92,7 +92,8 @@ bool rfm69_setup() {
   rfm69_write_register(0x03, 0x1a); // RegBitrateMsb
   rfm69_write_register(0x04, 0x0b); // RegBitrateLsb - 4800bps (register val = fosc(32MHz)/4800)
   rfm69_write_register(0x05, 0x00); // RegFdevMsb
-  rfm69_write_register(0x06, 0x52); // RegFdevLsb - 5kHz (register val = 5kHz / fstep(61Hz))
+  //rfm69_write_register(0x06, 0x52); // RegFdevLsb - 5kHz (register val = 5kHz / fstep(61Hz))
+  rfm69_write_register(0x06, 0xA4); // RegFdevLsb - 10kHz (register val = 10kHz / fstep(61Hz))
   rfm69_write_register(0x07, 0xE7); // RegFrfMsb E7
   rfm69_write_register(0x08, 0x96); // RegFrfMid 96
   rfm69_write_register(0x09, 0xE9); // RegFrfLsb E9 - calibrated for 926.362MHz TX, E796E9
