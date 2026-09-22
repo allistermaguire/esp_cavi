@@ -1,7 +1,14 @@
 #include "rfm69.h"
 #include <SPI.h>
 
-#define RFM69_SS 16
+#ifndef RFM69_SPI_BUS
+#define RFM69_SPI_BUS VSPI
+#endif
+
+#ifndef RFM69_SS
+#define RFM69_SS 5
+#endif
+
 #define SPI_CLK 1000000
 
 static SPIClass *my_spi = NULL;
@@ -83,7 +90,7 @@ static void rfm69_read_fifo(uint8_t len, uint8_t *vals) {
 }
 
 bool rfm69_setup() {
-  my_spi = new SPIClass(HSPI);
+  my_spi = new SPIClass(RFM69_SPI_BUS);
   my_spi->begin();
   pinMode(RFM69_SS, OUTPUT);
   digitalWrite(RFM69_SS, 1);

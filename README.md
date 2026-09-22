@@ -9,13 +9,21 @@ The following hardware is required, all can be obtained through Aliexpress or EB
  - [RF Antenna](https://www.aliexpress.com/item/32805063234.html) (As per frequency above)
 
 ## Wiring
-The RFM69 module is connected to the ESP32's hardware HSPI as follows:
+The RFM69 module is connected to the ESP32's hardware VSPI as follows:
+The default PlatformIO environment uses VSPI. To build with HSPI instead, use
+the `esp32dev-hspi` environment:
+
+```sh
+pio run -e esp32dev-hspi
+```
+
+Both environments use the ESP32 Arduino default pins for their selected bus.
 |ESP32|RFM69CW|
 |--|--|
-| GPIO14 | SCK |
-| GPIO12 | MISO |
-| GPIO13 | MOSI |
-| GPIO16 | NSS |
+| GPIO18 | SCK |
+| GPIO19 | MISO |
+| GPIO23 | MOSI |
+| GPIO5  | NSS |
 | GND | GND |
 | 3V3 | 3.3V |
 
